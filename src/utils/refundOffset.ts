@@ -1,4 +1,8 @@
-import type { Transaction, TransactionCategory } from '../types/transaction'
+import {
+  isBalanceAdjustment,
+  type Transaction,
+  type TransactionCategory,
+} from '../types/transaction'
 
 export interface RefundOffsetResult {
   /** รายจ่ายหลังหักเงินคืนแล้ว รายการที่ถูกหักจนหมดจะไม่อยู่ในลิสต์ */
@@ -21,7 +25,8 @@ const round = (value: number) => Math.round(value * 100) / 100
 export const isRefundCandidate = (transaction: Transaction) =>
   transaction.type === 'income' &&
   transaction.category != null &&
-  transaction.category !== 'เงินเดือน'
+  transaction.category !== 'เงินเดือน' &&
+  !isBalanceAdjustment(transaction)
 
 /**
  * หักรายรับ (ที่ไม่ใช่เงินเดือน) ออกจากรายจ่ายหมวดเดียวกันของวันนั้น

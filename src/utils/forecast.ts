@@ -1,6 +1,7 @@
 import type { Transaction } from '../types/transaction'
 import {
   compareCategoryPriority,
+  isBalanceAdjustment,
   priorityCategories,
   transactionCategories,
   type TransactionCategory,
@@ -170,8 +171,11 @@ export const createFinancialForecast = ({
       transactionCategories.some((option) => option.value === category),
     ),
   )
+  // รายการปรับยอดเป็นก้อนชดเชยที่จดตกหล่น ไม่ใช่จังหวะการใช้เงิน จึงกันออกจากค่าเฉลี่ยเสมอ
+  // แต่ยังอยู่ใน currentBalance เพราะเงินจริงเปลี่ยนไปแล้ว
   const isExcluded = ({ transaction }: DatedTransaction) =>
-    transaction.category != null && excludedSet.has(transaction.category)
+    isBalanceAdjustment(transaction) ||
+    (transaction.category != null && excludedSet.has(transaction.category))
   /** ยอดรายจ่ายที่ใช้ในสูตรคาดการณ์ ตัดหมวดที่ผู้ใช้กันออกไปแล้ว */
   const sumForecastExpense = (items: DatedTransaction[]) =>
     sumByType(items.filter((item) => !isExcluded(item)), 'expense')
@@ -271,6 +275,8 @@ export const createFinancialForecast = ({
 
   const likelySalaryTransactions = datedTransactions.filter(({ amount, transaction }) => {
     if (transaction.type !== 'income') return false
+    // ปรับยอดบวกที่บังเอิญเท่าเงินเดือน ต้องไม่ถูกนับว่าเงินเดือนรอบนี้เข้าแล้ว
+    if (isBalanceAdjustment(transaction)) return false
 
     const categoryOrDescriptionMatches =
       transaction.category === 'เงินเดือน' ||
@@ -498,6 +504,7 @@ export const buildDailyBurnBreakdown = ({
 
   const counted = transactions.reduce<DatedTransaction[]>((items, transaction) => {
     if (transaction.type !== 'expense') return items
+    if (isBalanceAdjustment(transaction)) return items
     if (transaction.category != null && excludedSet.has(transaction.category)) return items
 
     const date = parseIsoDate(transaction.transaction_date)

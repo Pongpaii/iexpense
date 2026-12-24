@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { getCategoryEmoji, type Transaction } from '../types/transaction'
+import { getCategoryEmoji, isBalanceAdjustment, type Transaction } from '../types/transaction'
 import { formatBaht, formatDate } from '../utils/format'
 
 const props = withDefaults(
@@ -193,6 +193,7 @@ watch(
 
         <div v-if="!selectionMode && !readOnly" class="transaction-actions">
           <button
+            v-if="!isBalanceAdjustment(transaction)"
             class="icon-button"
             type="button"
             title="แก้ไขรายการ"

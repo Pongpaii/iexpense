@@ -9,6 +9,9 @@ withDefaults(
     balanceLabel?: string
     incomeLabel?: string
     expenseLabel?: string
+    /** บรรทัดเล็กใต้ยอด เช่น บอกว่ารวมรายการปรับยอดไว้เท่าไร */
+    incomeNote?: string
+    expenseNote?: string
     /** true = ยังโหลดข้อมูลไม่เสร็จ ให้แสดงโครงแทนเลข 0 ที่จะทำให้เข้าใจผิด */
     loading?: boolean
   }>(),
@@ -16,6 +19,8 @@ withDefaults(
     balanceLabel: 'ยอดคงเหลือ',
     incomeLabel: 'รายรับ',
     expenseLabel: 'รายจ่าย',
+    incomeNote: '',
+    expenseNote: '',
     loading: false,
   },
 )
@@ -52,6 +57,7 @@ withDefaults(
       <div>
         <p>{{ incomeLabel }}</p>
         <strong>{{ formatBaht(income) }}</strong>
+        <small v-if="incomeNote" class="summary-card__note">{{ incomeNote }}</small>
       </div>
     </article>
 
@@ -60,12 +66,21 @@ withDefaults(
       <div>
         <p>{{ expenseLabel }}</p>
         <strong>{{ formatBaht(expense) }}</strong>
+        <small v-if="expenseNote" class="summary-card__note">{{ expenseNote }}</small>
       </div>
     </article>
   </section>
 </template>
 
 <style scoped>
+.summary-card__note {
+  display: block;
+  margin-top: 2px;
+  color: #71877d;
+  font-size: 0.56rem;
+  font-weight: 600;
+}
+
 .summary-card--skeleton {
   align-items: center;
 }

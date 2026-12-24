@@ -2,6 +2,7 @@ import type { CategoryBudget } from '../composables/useCategoryBudgets'
 import {
   compareCategoryPriority,
   getCategoryEmoji,
+  isBalanceAdjustment,
   type Transaction,
   type TransactionCategory,
 } from '../types/transaction'
@@ -177,6 +178,7 @@ export const buildBudgetComparison = (
 
   for (const transaction of transactions) {
     if (transaction.type !== 'expense') continue
+    if (isBalanceAdjustment(transaction)) continue
     if (transaction.transaction_date.slice(0, 7) !== month) continue
 
     const amount = Number(transaction.amount)

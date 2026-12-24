@@ -2,7 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import { useDailyCap } from '../composables/useDailyCap'
 import { useHeatmapFilter } from '../composables/useHeatmapFilter'
-import { getCategoryEmoji, type Transaction, type TransactionCategory } from '../types/transaction'
+import {
+  getCategoryEmoji,
+  withoutBalanceAdjustments,
+  type Transaction,
+  type TransactionCategory,
+} from '../types/transaction'
 import {
   getDaysInMonth,
   getFirstDayOfWeek,
@@ -40,9 +45,11 @@ const {
 const filterOpen = ref(false)
 
 /** รายการที่ปฏิทินนับจริง ตัดหมวดที่ผู้ใช้สั่งซ่อนออกก่อนคำนวณทุกอย่าง */
+// ปรับยอดเป็นก้อนชดเชยที่จดตกหล่น ถ้าโชว์ในปฏิทินจะเป็นวันแดงเข้มที่ไม่ได้ใช้เงินจริงวันนั้น
 const visibleTransactions = computed(() => {
-  if (!hasHiddenCategories.value) return props.transactions
-  return props.transactions.filter(
+  const spending = withoutBalanceAdjustments(props.transactions)
+  if (!hasHiddenCategories.value) return spending
+  return spending.filter(
     ({ category }) => category == null || !hiddenCategories.value.includes(category),
   )
 })

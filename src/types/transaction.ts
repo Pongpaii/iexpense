@@ -13,10 +13,32 @@ export const transactionCategories = [
   { value: 'เงินเดือน', emoji: '💰' },
 ] as const
 
+/** true เฉพาะหมวดที่ผู้ใช้เลือกเองได้ในฟอร์ม (ไม่รวมหมวดปรับยอดที่ระบบสร้าง) */
 export const isTransactionCategory = (value: unknown): value is TransactionCategory =>
   typeof value === 'string' && transactionCategories.some((option) => option.value === value)
 
-export type TransactionCategory = (typeof transactionCategories)[number]['value']
+/**
+ * หมวดพิเศษของรายการ "ปรับยอดให้ตรงกับเงินจริง"
+ *
+ * ทำไมไม่อยู่ใน transactionCategories: ผู้ใช้ไม่ควรเลือกหมวดนี้เองจากฟอร์ม
+ * และรายการนี้ไม่ได้บอกพฤติกรรมการใช้จ่าย มันแค่ชดเชยส่วนที่จดตกหล่น
+ * จึงนับในยอดคงเหลือ/ยอดรวม แต่ต้องไม่ไปปนในสัดส่วนหมวด งบ เพดานรายวัน
+ * ค่าเฉลี่ยที่ใช้คาดการณ์ streak และ achievement
+ */
+export const BALANCE_ADJUSTMENT_CATEGORY = 'ปรับยอด' as const
+export const BALANCE_ADJUSTMENT_EMOJI = '⚖️'
+
+export type TransactionCategory =
+  | (typeof transactionCategories)[number]['value']
+  | typeof BALANCE_ADJUSTMENT_CATEGORY
+
+export const isBalanceAdjustment = (transaction: { category?: string | null }) =>
+  transaction.category === BALANCE_ADJUSTMENT_CATEGORY
+
+/** ตัดรายการปรับยอดออก ใช้กับมุมมองที่สะท้อนพฤติกรรมการใช้จ่าย */
+export const withoutBalanceAdjustments = <T extends { category?: string | null }>(
+  transactions: readonly T[],
+): T[] => transactions.filter((transaction) => !isBalanceAdjustment(transaction))
 
 /**
  * หมวดที่ต้องขึ้นก่อนเสมอในทุกมุมมองที่เกี่ยวกับงบ
@@ -50,7 +72,9 @@ export const compareCategoryPriority = (
 ) => categoryPriorityRank(a) - categoryPriorityRank(b)
 
 export const getCategoryEmoji = (category: TransactionCategory | null | undefined) =>
-  transactionCategories.find((option) => option.value === category)?.emoji ?? '🏷️'
+  category === BALANCE_ADJUSTMENT_CATEGORY
+    ? BALANCE_ADJUSTMENT_EMOJI
+    : transactionCategories.find((option) => option.value === category)?.emoji ?? '🏷️'
 
 export interface Transaction {
   id: number

@@ -8,6 +8,9 @@ Money Flow รองรับการล็อกอิน, การวิเ�
 
 - บันทึก แก้ไข ลบ และเลือกลบธุรกรรมหลายรายการ
 - สรุปยอดคงเหลือ รายรับ และรายจ่าย
+- ปรับยอดให้ตรงกับเงินจริง: กรอกเงินที่มีอยู่จริงจากปุ่ม "ยอดไม่ตรงกับเงินจริง? ปรับยอด" ในหน้าจดรายการ (วันนี้) ระบบบันทึกส่วนต่างเป็นรายการหมวด `ปรับยอด` หนึ่งรายการ (รายจ่ายถ้าเงินจริงน้อยกว่า / รายรับถ้ามากกว่า)
+- รายการปรับยอดนับในยอดคงเหลือ ยอดรวม และกราฟกระแสเงินสด (การ์ดสรุปหน้าภาพรวมบอก "รวมปรับยอด") แต่ไม่นับในสัดส่วนหมวด, งบ vs จ่ายจริง, นิสัยการใช้จ่าย, เงินคืน, งบรายวัน, ค่าเฉลี่ยที่ใช้คาดการณ์/runway, Heatmap, streak และ achievement
+- รายการปรับยอดแก้ไขไม่ได้ ถ้าปรับผิดให้ลบ (undo ได้) แล้วปรับใหม่
 - กราฟกระแสเงินสด, สัดส่วนหมวดหมู่ และ Heatmap
 - ปฏิทิน Heatmap เลือกได้ว่าจะไม่นับหมวดไหน
 - เลือกสีของรายจ่าย/ยอดเกินงบได้เอง (แดง, ฟ้า, เขียว)
@@ -32,7 +35,7 @@ Money Flow รองรับการล็อกอิน, การวิเ�
 - Lazy-loaded analytics components และ Skeleton loading
 - ดึง transaction จาก Supabase เป็นช่วงและแสดงรายการครั้งละ 50 แถว
 - Security headers และ cache policy สำหรับ Vercel
-- CI ตรวจ TypeScript, ESLint, 467 tests และ production build
+- CI ตรวจ TypeScript, ESLint, 493 tests และ production build
 
 ## เทคโนโลยี
 
@@ -216,8 +219,8 @@ npm run build
 สถานะชุดทดสอบล่าสุด:
 
 ```text
-25 test files passed
-467 tests passed
+27 test files passed
+493 tests passed
 0 tests failed
 ```
 
@@ -356,6 +359,8 @@ VITE_APP_ENV=production
 - เมื่อกลับมาออนไลน์ แอปจะพยายามซิงก์รายการที่ค้าง
 - Pending rows แสดงรวมกับรายการจาก server
 - การแก้ไขและลบขณะ offline ถูกปิด เพราะต้องอ้างอิง server row จริง
+- ปรับยอดทำไม่ได้ขณะ offline หรือตอนที่ยังมีรายการรอซิงก์ เพราะส่วนต่างอ้างอิงยอดรวมบนเซิร์ฟเวอร์
+- ก่อนบันทึกการปรับยอด แอปเช็คยอดจริงจาก RPC `get_user_balance` ถ้าไม่ตรงกับยอดที่ผู้ใช้เห็นจะไม่บันทึกและโหลดยอดใหม่ให้ตรวจอีกครั้ง (กันการกดซ้ำด้วย พร้อม idempotency key)
 - API ที่ล้มเหลวชั่วคราวจะ retry ด้วย backoff
 - หาก session หมดอายุ แอปจะลอง refresh session และจำหน้าที่ผู้ใช้อยู่
 - Error Boundary ป้องกัน component error ทำให้หน้าจอขาว
@@ -367,7 +372,7 @@ VITE_APP_ENV=production
 
 - สร้างข้อมูลตัวอย่างย้อนหลังในหน่วยความจำ
 - ไม่เรียกหรือเขียนข้อมูลลง Supabase
-- ปิดการเพิ่ม แก้ไข ลบ และ danger zone
+- ปิดการเพิ่ม แก้ไข ลบ ปรับยอด และ danger zone
 - ใช้ analytics และธีมได้เหมือนแอปจริง
 - ออกจาก Demo ได้จากแถบแจ้งเตือนหรือปุ่มเข้าสู่ระบบ
 
@@ -383,6 +388,7 @@ src/
     TransactionList.vue          รายการและ incremental rendering
     SummaryCards.vue             การ์ดสรุปพร้อม Skeleton state
     SettingsModal.vue            การตั้งค่า, export และ danger zone
+    BalanceReconcileModal.vue    ปรับยอดให้ตรงกับเงินจริง พร้อมตัวอย่างส่วนต่าง
     CategoryDonut.vue            สัดส่วนรายจ่ายตามหมวดหมู่
     RunwayPanel.vue              เงินที่เหลืออยู่ได้อีกกี่วัน + คันโยกรายหมวด
     DailyCapBar.vue              งบรายวัน เลือกหมวดที่ไม่นับได้
@@ -402,6 +408,7 @@ src/
     useInstallPrompt.ts          PWA installation
   schemas/
     transaction.schema.ts        client transaction constraints
+    balanceAdjustment.schema.ts  ยอดเงินจริงที่กรอกได้ และคิดส่วนต่างที่จะปรับ
   lib/
     api.ts                       timeout, retry และ user-facing errors
     monitoring.ts                optional Sentry integration

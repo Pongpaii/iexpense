@@ -1,5 +1,6 @@
 import {
   getCategoryEmoji,
+  isBalanceAdjustment,
   type Transaction,
   type TransactionCategory,
   type TransactionType,
@@ -51,6 +52,8 @@ export const buildCategoryBreakdown = (
 
   for (const transaction of transactions) {
     if (transaction.type !== type) continue
+    // ปรับยอดไม่ใช่หมวดที่ผู้ใช้ใช้จ่ายจริง ถ้าเข้ามาจะกลายเป็นชิ้นใหญ่ที่บังหมวดอื่น
+    if (isBalanceAdjustment(transaction)) continue
 
     const amount = Number(transaction.amount)
     const key = transaction.category ?? UNCATEGORIZED_KEY

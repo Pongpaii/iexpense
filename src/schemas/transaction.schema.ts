@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { transactionCategories, type TransactionCategory } from '../types/transaction'
+import {
+  BALANCE_ADJUSTMENT_CATEGORY,
+  transactionCategories,
+  type TransactionCategory,
+} from '../types/transaction'
 
 /**
  * ขอบเขตของข้อมูลต้องตรงกับ check constraint ใน supabase/schema.sql
@@ -8,9 +12,11 @@ import { transactionCategories, type TransactionCategory } from '../types/transa
 export const DESCRIPTION_MAX_LENGTH = 120
 export const AMOUNT_MAX = 999_999_999
 
-const categoryValues = transactionCategories.map((option) => option.value) as [
-  TransactionCategory,
-  ...TransactionCategory[],
+// รวมหมวดปรับยอดด้วย เพราะแถวที่ระบบสร้างต้องผ่าน validation ชั้นเดียวกับรายการปกติ
+// (ฟอร์มไม่มีปุ่มหมวดนี้ ผู้ใช้จึงเลือกเองไม่ได้อยู่แล้ว)
+const categoryValues: [TransactionCategory, ...TransactionCategory[]] = [
+  BALANCE_ADJUSTMENT_CATEGORY,
+  ...transactionCategories.map((option) => option.value),
 ]
 
 const isRealCalendarDate = (value: string) => {

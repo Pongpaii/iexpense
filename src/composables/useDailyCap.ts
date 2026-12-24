@@ -1,5 +1,10 @@
 import { computed, readonly, ref } from 'vue'
-import { transactionCategories, type Transaction, type TransactionCategory } from '../types/transaction'
+import {
+  isBalanceAdjustment,
+  transactionCategories,
+  type Transaction,
+  type TransactionCategory,
+} from '../types/transaction'
 
 /** วันทำงาน (จ.-ศ.) หรือวันหยุด (ส.-อา.) */
 export type DayKind = 'weekday' | 'weekend'
@@ -550,6 +555,8 @@ export const splitCountedExpenses = (
 
   for (const transaction of transactions) {
     if (transaction.type !== 'expense') continue
+    // ปรับยอดไม่ใช่การใช้จ่ายของวันนี้ ถ้านับจะทำให้หลอดงบทะลุทั้งที่ผู้ใช้แค่จดย้อนตกหล่น
+    if (isBalanceAdjustment(transaction)) continue
 
     if (transaction.category != null && excluded.has(transaction.category)) {
       excludedTotal += Number(transaction.amount) || 0

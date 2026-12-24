@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
-import type { Transaction } from '../types/transaction'
+import { withoutBalanceAdjustments, type Transaction } from '../types/transaction'
 import {
   getConsecutiveDays,
   getLongestConsecutive,
@@ -52,8 +52,9 @@ export function useStreak(
     if (dayWatcher !== undefined) window.clearInterval(dayWatcher)
   })
 
+  // ปรับยอดเป็นการแก้ตัวเลข ไม่ใช่การจดรายการ จึงไม่นับเป็นวันที่ได้บันทึก
   const recordedDates = computed(() =>
-    toValue(transactions).map(({ transaction_date }) => transaction_date),
+    withoutBalanceAdjustments(toValue(transactions)).map(({ transaction_date }) => transaction_date),
   )
 
   const currentStreak = computed(() => getConsecutiveDays(recordedDates.value, today.value))

@@ -152,4 +152,120 @@ describe('useTransactions', () => {
     expect(callbacks.onMutated).toHaveBeenCalledOnce()
     expect(callbacks.onMessage).toHaveBeenCalledWith('นำรายการกลับมาแล้ว')
   })
+
+  describe('reconcileBalance', () => {
+    const insertCalls = () =>
+      chains.flatMap((chain) => chain.insert.mock.calls.map(([payload]) => payload))
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date(2026, 2, 15, 10, 0, 0))
+    })
+
+    it('บันทึกส่วนต่างเป็นรายจ่ายหมวดปรับยอดเมื่อเงินจริงน้อยกว่ายอดในแอป', async () => {
+      rpcResult.data = 5200
+      const { result, callbacks } = createSubject()
+
+      const success = await result.reconcileBalance(5200, 3800)
+
+      expect(success).toBe(true)
+      expect(rpc).toHaveBeenCalledWith('get_user_balance', { p_user_id: 'user-1' })
+      expect(insertCalls()).toEqual([
+        expect.objectContaining({
+          description: 'ปรับยอดให้ตรงกับเงินจริง',
+          amount: 1400,
+          type: 'expense',
+          category: 'ปรับยอด',
+          transaction_date: '2026-03-15',
+          user_id: 'user-1',
+          idempotency_key: expect.any(String),
+        }),
+      ])
+      expect(callbacks.onMutated).toHaveBeenCalledOnce()
+      expect(callbacks.onMessage).toHaveBeenCalledWith(
+        expect.stringContaining('ปรับยอดแล้ว บันทึกรายจ่ายที่จำไม่ได้'),
+      )
+    })
+
+    it('บันทึกเป็นรายรับเมื่อเงินจริงมากกว่ายอดในแอป', async () => {
+      rpcResult.data = 1000
+      const { result } = createSubject()
+
+      await result.reconcileBalance(1000, 1250)
+
+      expect(insertCalls()).toEqual([expect.objectContaining({ amount: 250, type: 'income' })])
+    })
+
+    it('ไม่บันทึกถ้ายอดบนเซิร์ฟเวอร์ไม่ตรงกับยอดที่ผู้ใช้เห็น และโหลดข้อมูลใหม่', async () => {
+      rpcResult.data = 4900
+      const { result, callbacks } = createSubject()
+
+      const success = await result.reconcileBalance(5200, 3800)
+
+      expect(success).toBe(false)
+      expect(insertCalls()).toEqual([])
+      expect(from).toHaveBeenCalledWith('transactions')
+      expect(callbacks.onError).toHaveBeenCalledWith(
+        'ยอดในแอปเพิ่งอัปเดตจากเซิร์ฟเวอร์ กรุณาตรวจส่วนต่างแล้วกดยืนยันอีกครั้ง',
+      )
+    })
+
+    it('ยอดตรงกันอยู่แล้วไม่สร้างรายการ', async () => {
+      rpcResult.data = 3800
+      const { result, callbacks } = createSubject()
+
+      expect(await result.reconcileBalance(3800, 3800)).toBe(true)
+      expect(insertCalls()).toEqual([])
+      expect(callbacks.onMessage).toHaveBeenCalledWith('ยอดในแอปตรงกับเงินจริงอยู่แล้ว ไม่ต้องปรับ')
+    })
+
+    it('ปฏิเสธยอดติดลบโดยไม่เรียกเซิร์ฟเวอร์', async () => {
+      const { result, callbacks } = createSubject()
+
+      expect(await result.reconcileBalance(100, -5)).toBe(false)
+      expect(rpc).not.toHaveBeenCalled()
+      expect(callbacks.onError).toHaveBeenCalledWith('ยอดเงินต้องไม่ติดลบ')
+    })
+
+    it('โหมดดูตัวอย่างปรับยอดไม่ได้และไม่แตะ Supabase', async () => {
+      const onError = vi.fn()
+      const result = useTransactions({
+        userId: () => 'user-1',
+        isDemoMode: () => true,
+        onMessage: vi.fn(),
+        onError,
+        clearError: vi.fn(),
+        handleAuthError: vi.fn().mockResolvedValue('none'),
+        onMutated: vi.fn(),
+        onDeleted: vi.fn(),
+        onBeforeBulkChange: vi.fn(),
+      })
+
+      expect(await result.reconcileBalance(100, 50)).toBe(false)
+      expect(rpc).not.toHaveBeenCalled()
+      expect(from).not.toHaveBeenCalled()
+      expect(onError).toHaveBeenCalledWith(expect.stringContaining('โหมดดูตัวอย่าง'))
+    })
+
+    it('token หมดอายุระหว่างตรวจยอด ไม่แสดง error ซ้ำและไม่บันทึก', async () => {
+      rpcResult.error = { code: 'PGRST301' }
+      const { result, callbacks } = createSubject()
+      callbacks.handleAuthError.mockResolvedValue('expired')
+
+      expect(await result.reconcileBalance(100, 50)).toBe(false)
+      expect(insertCalls()).toEqual([])
+      expect(callbacks.onError).not.toHaveBeenCalled()
+    })
+  })
+
+  it('เปิดแก้ไขรายการปรับยอดไม่ได้ เพราะฟอร์มจะเปลี่ยนมันเป็นรายการธรรมดา', () => {
+    const { result, callbacks } = createSubject()
+
+    result.editTransaction(makeTransaction({ category: 'ปรับยอด' }))
+
+    expect(result.editingTransaction.value).toBeNull()
+    expect(callbacks.onError).toHaveBeenCalledWith(
+      'รายการปรับยอดแก้ไขไม่ได้ ถ้าปรับผิด ให้ลบรายการนี้แล้วปรับยอดใหม่',
+    )
+  })
 })

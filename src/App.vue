@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
 import AchievementToast from './components/AchievementToast.vue'
 import AuthGate from './components/AuthGate.vue'
+import BalanceReconcileModal from './components/BalanceReconcileModal.vue'
 import EditTransactionModal from './components/EditTransactionModal.vue'
 import PasswordResetScreen from './components/PasswordResetScreen.vue'
 import SettingsModal from './components/SettingsModal.vue'
@@ -43,6 +44,7 @@ const toLocalIsoDate = (date: Date) => {
 // ตัวที่เกี่ยวกับข้อมูล/auth/การนำทาง ย้ายไปอยู่ใน composables แล้ว
 const exportBusy = ref(false)
 const settingsOpen = ref(false)
+const reconcileOpen = ref(false)
 const achievementsOpen = ref(false)
 const selectionMode = ref(false)
 const demoMode = ref(false)
@@ -349,6 +351,12 @@ const handleBulkDelete = async (ids: number[]) => {
   if (await tx.deleteSelectedTransactions(ids)) selectionMode.value = false
 }
 
+const handleReconcile = async (payload: { expectedBalance: number; actualBalance: number }) => {
+  if (await tx.reconcileBalance(payload.expectedBalance, payload.actualBalance)) {
+    reconcileOpen.value = false
+  }
+}
+
 const handleResetAll = async () => {
   if (await tx.resetAllTransactions()) {
     selectionMode.value = false
@@ -363,6 +371,7 @@ const clearAuthenticatedState = () => {
   tx.resetState()
   selectionMode.value = false
   settingsOpen.value = false
+  reconcileOpen.value = false
   achievementsOpen.value = false
   exportBusy.value = false
   clearMessages()
@@ -595,6 +604,7 @@ onMounted(() => void auth.initialize())
           @bulk-delete="handleBulkDelete"
           @cancel-selection="selectionMode = false"
           @open-settings="settingsOpen = true"
+          @reconcile="reconcileOpen = true"
         />
 
         <OverviewPage
@@ -643,6 +653,15 @@ onMounted(() => void auth.initialize())
       :busy="saving"
       @close="editingTransaction = null"
       @submit="saveTransaction"
+    />
+
+    <BalanceReconcileModal
+      :open="reconcileOpen"
+      :recorded-balance="allBalance"
+      :busy="saving"
+      :read-only="demoMode"
+      @close="reconcileOpen = false"
+      @submit="handleReconcile"
     />
 
     <SettingsModal

@@ -40,6 +40,7 @@ const emit = defineEmits<{
   bulkDelete: [ids: number[]]
   cancelSelection: []
   openSettings: []
+  reconcile: []
 }>()
 </script>
 
@@ -94,6 +95,14 @@ const emit = defineEmits<{
           :income-label="isToday ? 'รายรับวันนี้' : 'รายรับวันนั้น'"
           :expense-label="isToday ? 'รายจ่ายวันนี้' : 'รายจ่ายวันนั้น'"
         />
+        <button
+          v-if="isToday && !(loading && transactions.length === 0)"
+          class="reconcile-trigger"
+          type="button"
+          @click="emit('reconcile')"
+        >
+          <span aria-hidden="true">⚖️</span> ยอดไม่ตรงกับเงินจริง? ปรับยอด
+        </button>
         <TransactionList
           class="record-list"
           :transactions="recordTransactions"
@@ -152,6 +161,9 @@ const emit = defineEmits<{
 .record-grid { display: grid; grid-template-columns: minmax(290px, 0.72fr) minmax(440px, 1.25fr) minmax(285px, 0.7fr); align-items: start; gap: 12px; }
 .dashboard-form, .record-buddy, .record-list, .record-donut { min-width: 0; height: auto; }
 .today-column { display: grid; min-width: 0; grid-auto-rows: auto; gap: 10px; }
+.reconcile-trigger { justify-self: end; margin-top: -4px; padding: 5px 9px; border: 1px dashed #c4d4ca; border-radius: 9px; color: #356f54; background: transparent; font-family: 'Noto Sans Thai', sans-serif; font-size: 0.62rem; font-weight: 700; cursor: pointer; }
+.reconcile-trigger:hover { background: #edf5f0; }
+.reconcile-trigger:focus-visible { outline: 3px solid rgba(47, 129, 92, 0.35); outline-offset: 2px; }
 @media (max-width: 1100px) {
   .record-grid { grid-template-columns: minmax(290px, 0.7fr) minmax(430px, 1.3fr); }
   .record-buddy { grid-column: 1 / -1; }

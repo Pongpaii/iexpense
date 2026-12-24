@@ -4,7 +4,8 @@ import CategoryDonut from '../components/CategoryDonut.vue'
 import SkeletonPanel from '../components/SkeletonPanel.vue'
 import SummaryCards from '../components/SummaryCards.vue'
 import TransactionList from '../components/TransactionList.vue'
-import type { Transaction } from '../types/transaction'
+import { isBalanceAdjustment, type Transaction, type TransactionType } from '../types/transaction'
+import { formatBaht } from '../utils/format'
 
 type OverviewViewMode = 'month' | 'all'
 
@@ -21,7 +22,7 @@ const CashFlowChart = lazyPanel(() => import('../components/CashFlowChart.vue'),
 const ExpenseAnalytics = lazyPanel(() => import('../components/ExpenseAnalytics.vue'), { height: 260, label: 'กำลังโหลดบทวิเคราะห์รายจ่าย' })
 const HeatmapCalendar = lazyPanel(() => import('../components/HeatmapCalendar.vue'), { height: 200, label: 'กำลังโหลดปฏิทินการใช้จ่าย' })
 
-defineProps<{
+const props = defineProps<{
   transactions: Transaction[]
   filteredTransactions: Transaction[]
   displayedTransactions: Transaction[]
@@ -53,6 +54,18 @@ const emit = defineEmits<{
   bulkDelete: [ids: number[]]
   cancelSelection: []
 }>()
+
+/**
+ * ยอดปรับยอดที่รวมอยู่ในรายรับ/รายจ่ายของช่วงที่ดู
+ * ทำไมต้องบอก: ยอดรวมนับรายการปรับยอดด้วยเพราะเป็นเงินที่ออก/เข้าจริง แต่ถ้าไม่บอก
+ * ผู้ใช้จะงงว่าทำไมยอดรวมสูงกว่าผลรวมของทุกหมวดในกราฟวงกลม
+ */
+const adjustmentNote = (type: TransactionType) => {
+  const total = props.filteredTransactions
+    .filter((transaction) => transaction.type === type && isBalanceAdjustment(transaction))
+    .reduce((sum, transaction) => sum + Number(transaction.amount), 0)
+  return total > 0 ? `รวมปรับยอด ${formatBaht(total)}` : ''
+}
 
 const changeHeatmapMonth = (month: string) => {
   emit('update:viewMode', 'month')
@@ -117,6 +130,8 @@ const changeHeatmapMonth = (month: string) => {
         :balance-label="viewMode === 'month' ? 'ยอดคงเหลือสะสม' : 'ยอดคงเหลือทั้งหมด'"
         :income-label="viewMode === 'month' ? 'รายรับของเดือน' : 'รายรับทั้งหมด'"
         :expense-label="viewMode === 'month' ? 'รายจ่ายของเดือน' : 'รายจ่ายทั้งหมด'"
+        :income-note="adjustmentNote('income')"
+        :expense-note="adjustmentNote('expense')"
       />
     </section>
 

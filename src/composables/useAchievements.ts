@@ -8,7 +8,7 @@ import {
   type BadgeId,
   type UnlockedAchievement,
 } from '../types/achievement'
-import type { Transaction } from '../types/transaction'
+import { withoutBalanceAdjustments, type Transaction } from '../types/transaction'
 import { toLocalIsoDate } from '../utils/dateUtils'
 import { useDailyCap } from './useDailyCap'
 
@@ -41,7 +41,9 @@ export function useAchievements(options: UseAchievementsOptions) {
   const unlockedIds = computed(() => new Set(unlocked.value.map(({ badgeId }) => badgeId)))
 
   const context = computed<AchievementContext>(() => ({
-    transactions: toValue(options.transactions),
+    // ปรับยอดไม่ใช่การจดรายการจริง ห้ามช่วยปลดล็อค badge ที่นับรายการ/วัน/หมวด
+    // แต่ balance ยังเป็นยอดจริงหลังปรับ เพราะ badge ฝั่งเงินออมดูจากเงินที่มีจริง
+    transactions: withoutBalanceAdjustments(toValue(options.transactions)),
     balance: toValue(options.balance),
     capEnabled: capEnabled.value,
     capForDate,

@@ -1,5 +1,6 @@
 import {
   getCategoryEmoji,
+  isBalanceAdjustment,
   type Transaction,
   type TransactionCategory,
   type TransactionType,
@@ -57,6 +58,7 @@ export const buildSpendingHabits = (
 
   for (const transaction of transactions) {
     if (transaction.type !== type) continue
+    if (isBalanceAdjustment(transaction)) continue
 
     const categoryKey = transaction.category ?? UNCATEGORIZED_KEY
     const mapKey = `${categoryKey}::${normalizeName(transaction.description)}`

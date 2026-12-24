@@ -1,10 +1,25 @@
 import { computed, ref, watch } from 'vue'
 import { describeError, isOffline, OfflineError, withRetry } from '../lib/api'
 import { supabase } from '../lib/supabase'
+import {
+  planBalanceAdjustment,
+  roundBaht,
+  validateActualBalance,
+} from '../schemas/balanceAdjustment.schema'
 import { validateTransactionInput } from '../schemas/transaction.schema'
-import type { Transaction, TransactionInput } from '../types/transaction'
+import {
+  BALANCE_ADJUSTMENT_CATEGORY,
+  isBalanceAdjustment,
+  type Transaction,
+  type TransactionInput,
+} from '../types/transaction'
+import { toLocalIsoDate } from '../utils/dateUtils'
+import { formatBaht } from '../utils/format'
 import type { HandleAuthError } from './useAuth'
 import { useOfflineQueue } from './useOfflineQueue'
+
+/** คำอธิบายของรายการปรับยอด ให้ผู้ใช้เห็นในลิสต์ว่ารายการนี้มาจากไหน */
+export const BALANCE_ADJUSTMENT_DESCRIPTION = 'ปรับยอดให้ตรงกับเงินจริง'
 
 export interface UseTransactionsOptions {
   userId: () => string | null
@@ -372,10 +387,134 @@ export const useTransactions = (options: UseTransactionsOptions) => {
     options.onError(`บันทึกข้อมูลไม่สำเร็จ: ${describeError(error)}`)
   }
 
+  /**
+   * ปรับยอดให้ตรงกับเงินจริง: บันทึกส่วนต่างเป็นรายการหมวด "ปรับยอด" หนึ่งรายการ
+   *
+   * expectedBalance คือยอดที่ผู้ใช้เห็นตอนกรอก ระบบจะถามยอดจริงจากเซิร์ฟเวอร์ก่อน
+   * ถ้าไม่ตรง (เช่น เพิ่งจดจากอีกเครื่อง) จะไม่บันทึก เพราะส่วนต่างที่ผู้ใช้ยืนยันไว้ผิดไปแล้ว
+   * การเช็คนี้กันการกดซ้ำด้วย: ครั้งที่สองยอดเซิร์ฟเวอร์จะไม่เท่ากับยอดเดิมที่เห็น
+   *
+   * ทำไมไม่เข้าคิวออฟไลน์: ส่วนต่างอ้างอิงยอดรวมบนเซิร์ฟเวอร์ ถ้าซิงก์ทีหลัง
+   * รายการอื่นอาจเข้ามาก่อนแล้วทำให้ยอดเพี้ยน
+   */
+  const reconcileBalance = async (
+    expectedBalance: number,
+    actualBalance: number,
+  ): Promise<boolean> => {
+    if (saving.value) return false
+    if (blockedInDemo()) return false
+    if (isOffline()) {
+      options.onError('ออฟไลน์อยู่ ปรับยอดไม่ได้ กรุณาลองใหม่เมื่อกลับมาออนไลน์')
+      return false
+    }
+    if (pendingTransactions.value.length > 0) {
+      options.onError('ยังมีรายการรอซิงก์อยู่ รอซิงก์เสร็จก่อนแล้วค่อยปรับยอด')
+      return false
+    }
+
+    const currentUser = options.userId()
+    if (!supabase || !currentUser) return false
+
+    const validatedBalance = validateActualBalance(actualBalance)
+    if (!validatedBalance.success || validatedBalance.value === undefined) {
+      options.onError(validatedBalance.error ?? 'ยอดเงินไม่ถูกต้อง')
+      return false
+    }
+
+    saving.value = true
+    options.clearError()
+    const client = supabase
+
+    const reportError = async (error: unknown, prefix: string) => {
+      if (error instanceof OfflineError) {
+        options.onError('เน็ตหลุดระหว่างปรับยอด ยังไม่ได้บันทึก กรุณาลองใหม่')
+        return
+      }
+      if ((await options.handleAuthError(error)) === 'expired') return
+      options.onError(`${prefix}: ${describeError(error)}`)
+    }
+
+    const { data: serverBalanceValue, error: balanceError } = await withRetry<number>(
+      () => client.rpc('get_user_balance', { p_user_id: currentUser }),
+      { label: 'reconcile-load-balance' },
+    )
+
+    if (balanceError) {
+      saving.value = false
+      await reportError(balanceError, 'ตรวจยอดคงเหลือไม่สำเร็จ')
+      return false
+    }
+
+    const recordedBalance = roundBaht(Number(serverBalanceValue ?? 0))
+    serverBalance.value = recordedBalance
+
+    if (recordedBalance !== roundBaht(expectedBalance)) {
+      saving.value = false
+      await loadTransactions()
+      options.onError('ยอดในแอปเพิ่งอัปเดตจากเซิร์ฟเวอร์ กรุณาตรวจส่วนต่างแล้วกดยืนยันอีกครั้ง')
+      return false
+    }
+
+    const plan = planBalanceAdjustment(recordedBalance, validatedBalance.value)
+    if (!plan.type) {
+      saving.value = false
+      options.onMessage('ยอดในแอปตรงกับเงินจริงอยู่แล้ว ไม่ต้องปรับ')
+      return true
+    }
+
+    const validated = validateTransactionInput({
+      description: BALANCE_ADJUSTMENT_DESCRIPTION,
+      amount: plan.amount,
+      type: plan.type,
+      category: BALANCE_ADJUSTMENT_CATEGORY,
+      transaction_date: toLocalIsoDate(new Date()),
+    })
+    if (!validated.success || !validated.data) {
+      saving.value = false
+      options.onError(Object.values(validated.fieldErrors)[0] ?? 'ส่วนต่างที่จะปรับไม่ถูกต้อง')
+      return false
+    }
+
+    const payload = {
+      ...validated.data,
+      client_timezone: currentTimezone(),
+      user_id: currentUser,
+      idempotency_key: createIdempotencyKey(),
+    }
+
+    const { error } = await withRetry(
+      () => client.from('transactions').insert(payload).select('id'),
+      { label: 'insert-balance-adjustment' },
+    )
+
+    saving.value = false
+
+    if (error && errorCode(error) !== '23505') {
+      await reportError(error, 'ปรับยอดไม่สำเร็จ')
+      return false
+    }
+
+    lastSaveTimestamp.value = Date.now()
+    serverBalance.value = roundBaht(validatedBalance.value)
+    await loadTransactions()
+    await options.onMutated()
+    options.onMessage(
+      plan.type === 'expense'
+        ? `ปรับยอดแล้ว บันทึกรายจ่ายที่จำไม่ได้ ${formatBaht(plan.amount)}`
+        : `ปรับยอดแล้ว บันทึกเงินที่มีเพิ่ม ${formatBaht(plan.amount)}`,
+    )
+    return true
+  }
+
   const editTransaction = (transaction: Transaction) => {
     if (blockedInDemo()) return
     if (isPendingRow(transaction)) {
       options.onError('รายการนี้ยังรอซิงก์อยู่ แก้ไขได้เมื่อซิงก์เสร็จแล้ว')
+      return
+    }
+    // ฟอร์มแก้ไขไม่มีหมวดปรับยอด ถ้าเปิดได้ บันทึกครั้งเดียวรายการนี้จะกลายเป็นรายจ่ายธรรมดา
+    if (isBalanceAdjustment(transaction)) {
+      options.onError('รายการปรับยอดแก้ไขไม่ได้ ถ้าปรับผิด ให้ลบรายการนี้แล้วปรับยอดใหม่')
       return
     }
     editingTransaction.value = transaction
@@ -605,6 +744,7 @@ export const useTransactions = (options: UseTransactionsOptions) => {
     loadBalance,
     loadMonthlySummary,
     saveTransaction,
+    reconcileBalance,
     editTransaction,
     cancelEdit,
     deleteTransaction,
